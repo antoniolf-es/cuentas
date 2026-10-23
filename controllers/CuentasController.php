@@ -21,13 +21,23 @@ class CuentasController extends Controller
         // revisamos si hay fecha establecida
         $mes = Session::get('mes');
 
-        if ($mes === null || $mes === '') {
-            Session::set('mes', date('m'));
-            Session::set('anio', date('Y'));
+        $usar_actual = (bool) config_item('mes_actual', true);
+
+        if ($usar_actual) {
+            $mes_por_defecto = date('m');
+            $anio_por_defecto = date('Y');
+        } else {
+            $mes_por_defecto = config_item('mes_defecto', date('m'));
+            $anio_por_defecto = config_item('anio_defecto', date('Y'));
         }
 
-        $mes = (string) Session::get('mes', date('m'));
-        $anio = (string) Session::get('anio', date('Y'));
+        if ($mes === null || $mes === '') {
+            Session::set('mes', $mes_por_defecto);
+            Session::set('anio', $anio_por_defecto);
+        }
+
+        $mes = (string) Session::get('mes', $mes_por_defecto);
+        $anio = (string) Session::get('anio', $anio_por_defecto);
         $mes_sig = ($mes == 12) ? 1 : $mes + 1;
 
         $fecha_hoy = $anio . '-' . $mes . '-01';

@@ -1,0 +1,26 @@
+# Front controller: todas las rutas pasan por index.php
+Options -Indexes
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # Bloquear archivos y directorios ocultos (.env, .git, etc.)
+    RewriteRule ^\. - [F,L]
+
+    # No reescribir archivos ni directorios que existan (assets, etc.)
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # Cualquier otra URL la resuelve la aplicación
+    RewriteRule ^ index.php [L]
+</IfModule>
+
+# No servir archivos sensibles
+<Files ".env">
+    Require all denied
+</Files>
+
+<FilesMatch "^\.">
+    Require all denied
+</FilesMatch>

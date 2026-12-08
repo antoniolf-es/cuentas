@@ -4,7 +4,7 @@
  * Mapa de rutas: 'segmento/url' => 'pages/archivo.php'
  * Las URLs son siempre en minúsculas y con guiones.
  *
- * Las rutas de acción tipo {controlador}/{accion} (p.ej. cuentas/archivar,
+ * Las rutas de acción tipo {controlador}/{accion} (p.ej. cuentas/ingreso_guardar,
  * ajustes/wish_guardar, anual/importar) se resuelven automáticamente en
  * pages/acciones.php y NO es necesario listarlas aquí.
  */

@@ -66,14 +66,27 @@ class CuentasModel
                 $data
             );
 
+            $this->aplicarDeltaResumen((string) $data['fecha'], (float) $data['cantidad'], 0.0);
+
             return;
         }
+
+        $anterior = $this->getIngreso($id);
 
         Database::query(
             'UPDATE cue_ingresos SET fecha = :fecha, concepto = :concepto, cantidad = :cantidad, comentario = :comentario
              WHERE id_ingreso = :id',
             $data + ['id' => $id]
         );
+
+        if ($anterior === null) {
+            return;
+        }
+
+        $deltas = [];
+        $this->acumularDelta($deltas, (string) $anterior->fecha, -(float) $anterior->cantidad, 0.0);
+        $this->acumularDelta($deltas, (string) $data['fecha'], (float) $data['cantidad'], 0.0);
+        $this->aplicarDeltas($deltas);
     }
 
     public function guardarGasto(array $data, int $id): void
@@ -85,8 +98,12 @@ class CuentasModel
                 $data
             );
 
+            $this->aplicarDeltaResumen((string) $data['fecha'], 0.0, (float) $data['cantidad']);
+
             return;
         }
+
+        $anterior = $this->getGasto($id);
 
         Database::query(
             'UPDATE cue_gastos SET fecha = :fecha, concepto = :concepto, cantidad = :cantidad,
@@ -94,16 +111,37 @@ class CuentasModel
              WHERE id_gasto = :id',
             $data + ['id' => $id]
         );
+
+        if ($anterior === null) {
+            return;
+        }
+
+        $deltas = [];
+        $this->acumularDelta($deltas, (string) $anterior->fecha, 0.0, -(float) $anterior->cantidad);
+        $this->acumularDelta($deltas, (string) $data['fecha'], 0.0, (float) $data['cantidad']);
+        $this->aplicarDeltas($deltas);
     }
 
     public function borrarIngreso(int $id): void
     {
+        $anterior = $this->getIngreso($id);
+
         Database::query('DELETE FROM cue_ingresos WHERE id_ingreso = :id', ['id' => $id]);
+
+        if ($anterior !== null) {
+            $this->aplicarDeltaResumen((string) $anterior->fecha, -(float) $anterior->cantidad, 0.0);
+        }
     }
 
     public function borrarGasto(int $id): void
     {
+        $anterior = $this->getGasto($id);
+
         Database::query('DELETE FROM cue_gastos WHERE id_gasto = :id', ['id' => $id]);
+
+        if ($anterior !== null) {
+            $this->aplicarDeltaResumen((string) $anterior->fecha, 0.0, -(float) $anterior->cantidad);
+        }
     }
 
     public function getIngreso(int $id): ?object
@@ -147,7 +185,7 @@ class CuentasModel
         );
     }
 
-    public function archivar(string $mes, string $anio, array $totales): void
+    private function guardarResumenMes(string $mes, string $anio, array $totales): void
     {
         $existe = Database::fetchOne(
             'SELECT id_anual FROM cue_anual WHERE mes = :mes AND anio = :anio',
@@ -170,6 +208,111 @@ class CuentasModel
              VALUES (:mes, :anio, :total_ingresos, :total_gastos, :total_ahorro, :total_margen)',
             $totales + ['mes' => $mes, 'anio' => $anio]
         );
+    }
+
+    private function recalcularResumenMes(string $anio, string $mes): void
+    {
+        $mes = str_pad($mes, 2, '0', STR_PAD_LEFT);
+        $desde = $anio . '-' . $mes . '-01';
+        $hasta = date('Y-m-t', strtotime($desde));
+
+        $ingresos = Database::fetchOne(
+            'SELECT COALESCE(SUM(cantidad), 0) AS total
+             FROM cue_ingresos
+             WHERE fecha BETWEEN :desde AND :hasta',
+            ['desde' => $desde, 'hasta' => $hasta]
+        );
+
+        $gastos = Database::fetchOne(
+            'SELECT COALESCE(SUM(cantidad), 0) AS total
+             FROM cue_gastos
+             WHERE fecha BETWEEN :desde AND :hasta',
+            ['desde' => $desde, 'hasta' => $hasta]
+        );
+
+        $totalIngresos = round((float) ($ingresos->total ?? 0), 2);
+        $totalGastos = round((float) ($gastos->total ?? 0), 2);
+        $totalAhorro = round($totalIngresos - $totalGastos, 2);
+        $totalMargen = round($totalAhorro - $this->getMargen($anio), 2);
+
+        $this->guardarResumenMes($mes, $anio, [
+            'total_ingresos' => $totalIngresos,
+            'total_gastos'   => $totalGastos,
+            'total_ahorro'   => $totalAhorro,
+            'total_margen'   => $totalMargen,
+        ]);
+    }
+
+    private function aplicarDeltaResumen(string $fecha, float $deltaIngresos, float $deltaGastos): void
+    {
+        $deltas = [];
+        $this->acumularDelta($deltas, $fecha, $deltaIngresos, $deltaGastos);
+        $this->aplicarDeltas($deltas);
+    }
+
+    private function acumularDelta(array &$deltas, string $fecha, float $deltaIngresos, float $deltaGastos): void
+    {
+        $timestamp = strtotime($fecha);
+
+        if ($timestamp === false) {
+            return;
+        }
+
+        $anio = date('Y', $timestamp);
+        $mes = date('n', $timestamp);
+        $clave = $anio . '-' . $mes;
+
+        if (!isset($deltas[$clave])) {
+            $deltas[$clave] = [
+                'anio'     => $anio,
+                'mes'      => $mes,
+                'ingresos' => 0.0,
+                'gastos'   => 0.0,
+            ];
+        }
+
+        $deltas[$clave]['ingresos'] += $deltaIngresos;
+        $deltas[$clave]['gastos'] += $deltaGastos;
+    }
+
+    private function aplicarDeltas(array $deltas): void
+    {
+        foreach ($deltas as $delta) {
+            if (abs($delta['ingresos']) < 0.00001 && abs($delta['gastos']) < 0.00001) {
+                continue;
+            }
+
+            $resumen = Database::fetchOne(
+                'SELECT id_anual, total_ingresos, total_gastos
+                 FROM cue_anual
+                 WHERE mes = :mes AND anio = :anio',
+                ['mes' => $delta['mes'], 'anio' => $delta['anio']]
+            );
+
+            if ($resumen === null) {
+                $this->recalcularResumenMes((string) $delta['anio'], (string) $delta['mes']);
+                continue;
+            }
+
+            $totalIngresos = round((float) $resumen->total_ingresos + $delta['ingresos'], 2);
+            $totalGastos = round((float) $resumen->total_gastos + $delta['gastos'], 2);
+            $totalAhorro = round($totalIngresos - $totalGastos, 2);
+            $totalMargen = round($totalAhorro - $this->getMargen((string) $delta['anio']), 2);
+
+            Database::query(
+                'UPDATE cue_anual
+                 SET total_ingresos = :total_ingresos, total_gastos = :total_gastos,
+                     total_ahorro = :total_ahorro, total_margen = :total_margen
+                 WHERE id_anual = :id',
+                [
+                    'total_ingresos' => $totalIngresos,
+                    'total_gastos'   => $totalGastos,
+                    'total_ahorro'   => $totalAhorro,
+                    'total_margen'   => $totalMargen,
+                    'id'             => $resumen->id_anual,
+                ]
+            );
+        }
     }
 
     public function getGastosDetalle(array $filtros): array
@@ -216,6 +359,7 @@ class CuentasModel
         $cantidad = 0;
         $categoria = 0;
         $comentario = '';
+        $deltas = [];
 
         foreach ($ids as $id) {
             $fila = $this->getGasto((int) $id);
@@ -230,7 +374,13 @@ class CuentasModel
             $categoria = $fila->categoria;
             $comentario .= ($fila->comentario) ? $fila->comentario . ' ' : '';
 
+            $this->acumularDelta($deltas, (string) $fila->fecha, 0.0, -(float) $fila->cantidad);
+
             Database::query('DELETE FROM cue_gastos WHERE id_gasto = :id', ['id' => $id]);
+        }
+
+        if ($fecha === '') {
+            return;
         }
 
         Database::query(
@@ -244,6 +394,9 @@ class CuentasModel
                 'comentario' => $comentario,
             ]
         );
+
+        $this->acumularDelta($deltas, (string) $fecha, 0.0, (float) $cantidad);
+        $this->aplicarDeltas($deltas);
     }
 
     public function guardarRegistroCsv(array $data, bool $ingreso): void
@@ -254,6 +407,8 @@ class CuentasModel
                 $data
             );
 
+            $this->aplicarDeltaResumen((string) $data['fecha'], (float) $data['cantidad'], 0.0);
+
             return;
         }
 
@@ -262,6 +417,8 @@ class CuentasModel
             'INSERT INTO cue_gastos (fecha, concepto, cantidad) VALUES (:fecha, :concepto, :cantidad)',
             $data
         );
+
+        $this->aplicarDeltaResumen((string) $data['fecha'], 0.0, (float) $data['cantidad']);
     }
 
     public function guardarAnualCsv(array $data): void

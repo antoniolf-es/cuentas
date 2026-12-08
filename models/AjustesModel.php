@@ -145,6 +145,8 @@ class AjustesModel
             'UPDATE cue_ajustes SET margen = :margen WHERE anio = :anio',
             ['margen' => $margen, 'anio' => $anio]
         );
+
+        $this->actualizarMargenAnual($margen, $anio);
     }
 
     public function cambiarInicial(float $inicial, string $anio): void
@@ -161,6 +163,18 @@ class AjustesModel
         Database::query(
             'UPDATE cue_ajustes SET margen = :margen WHERE anio = :anio',
             ['margen' => $margen, 'anio' => (string) $anio]
+        );
+
+        $this->actualizarMargenAnual($margen, (string) $anio);
+    }
+
+    private function actualizarMargenAnual(float $margen, string $anio): void
+    {
+        Database::query(
+            'UPDATE cue_anual
+             SET total_margen = ROUND(total_ahorro - :margen, 2)
+             WHERE anio = :anio',
+            ['margen' => $margen, 'anio' => $anio]
         );
     }
 

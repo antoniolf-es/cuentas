@@ -126,20 +126,6 @@ class CuentasController extends Controller
         ]);
     }
 
-    public function archivar(): void
-    {
-        $this->cuentas->archivar(
-            (string) post('mes'),
-            (string) post('anio'),
-            [
-                'total_ingresos' => post('total_ingresos'),
-                'total_gastos'   => post('total_gastos'),
-                'total_ahorro'   => post('total_ahorro'),
-                'total_margen'   => post('total_margen'),
-            ]
-        );
-    }
-
     public function ingreso_guardar(): void
     {
         $cantidad = str_replace([',', '-'], ['.', ''], (string) post('cantidad'));

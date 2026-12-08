@@ -219,9 +219,6 @@
                 <button type="button" class="btn" id="menu_mes">
                     <i class="fa fa-table"></i> Mes
                 </button>
-                <button type="button" class="btn" id="archivar">
-                    <i class="fa fa-save"></i> Archivar
-                </button>
                 <a href="<?= url('cuentas/gastos_detalle') ?>" class="btn" id="importar">
                     <i class="fa fa-columns"></i> Informe
                 </a>
@@ -232,12 +229,6 @@
         </div>
 
         <!-- HIDDENS -->
-        <input type="hidden" id="mes_temp" value="<?= e($mes) ?>" />
-        <input type="hidden" id="anio_temp" value="<?= e($anio) ?>" />
-        <input type="hidden" id="total_ingresos" value="<?= e((string) $total_ingresos) ?>" />
-        <input type="hidden" id="total_gastos" value="<?= e((string) $total_gastos) ?>" />
-        <input type="hidden" id="total_ahorro" value="<?= e((string) $total_ahorro) ?>" />
-        <input type="hidden" id="total_margen" value="<?= e((string) $total_margen) ?>" />
         <input type="hidden" id="ingresos_temp" />
         <input type="hidden" id="gastos_temp" />
 

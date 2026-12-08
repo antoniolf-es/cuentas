@@ -67,35 +67,6 @@
             });
         });
 
-        $("#archivar").click(function() {
-            var mes = $("#mes_temp").val();
-            var anio = $("#anio_temp").val();
-            var total_ingresos = $("#total_ingresos").val();
-            var total_gastos = $("#total_gastos").val();
-            var total_ahorro = $("#total_ahorro").val();
-            var total_margen = $("#total_margen").val();
-
-            var datos = {
-                mes: mes,
-                anio: anio,
-                total_ingresos: total_ingresos,
-                total_gastos: total_gastos,
-                total_ahorro: total_ahorro,
-                total_margen: total_margen
-            };
-            var url = '<?= url('cuentas/archivar') ?>';
-
-            $.ajax({
-                url: url,
-                type: 'post',
-                cache: false,
-                data: datos,
-                success: function(data) {
-                    location.reload();
-                }
-            });
-        });
-
         $("#b_unir").click(function() {
             $('#modal_unir').modal('show');
         });
